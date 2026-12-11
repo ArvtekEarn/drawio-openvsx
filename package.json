@@ -1,0 +1,8 @@
+{
+  "name": "drawio-openvsx",
+  "private": true,
+  "description": "Builds hediet/vscode-drawio release tags unchanged and publishes them to Open VSX as arvtekearn.drawio-openvsx-build",
+  "license": "GPL-3.0",
+  "type": "module",
+  "scripts": { "test": "node --test test/" }
+}

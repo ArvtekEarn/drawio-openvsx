@@ -1,0 +1,64 @@
+name: Mirror upstream release to Open VSX
+# Daily: if hediet/vscode-drawio has a newer stable tag (vX.Y.0) than our Open VSX listing, build it unchanged
+# (only identity/icon/README banner differ), run unit + upstream tests + a VSCodium end-to-end, attach the .vsix to a
+# GitHub release (GPL source: upstream tag + this repo) and publish to Open VSX with the OVSX_PAT org secret.
+# Kill switch: repository variable MIRROR=off.
+on:
+  schedule:
+    - cron: '41 5 * * *'
+  workflow_dispatch:
+    inputs:
+      tag: { description: 'Upstream tag to build (default: latest stable)', required: false }
+      patch: { description: 'Build patch number (rebuild of the same upstream version)', required: false, default: '0' }
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: write
+jobs:
+  mirror:
+    if: vars.MIRROR != 'off'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      GH_TOKEN: ${{ github.token }}
+      OVSX_PAT: ${{ secrets.OVSX_PAT }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Unit tests
+        run: npm test
+      - name: Which tag
+        id: t
+        run: |
+          read TAG VER ACTION < <(node scripts/latest-stable.mjs)
+          if [ -n "${{ github.event.inputs.tag }}" ]; then TAG="${{ github.event.inputs.tag }}"; ACTION=publish; fi
+          if [ "${{ github.event_name }}" != "schedule" ] && [ "${{ github.event_name }}" != "workflow_dispatch" ]; then ACTION=build-only; fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"; echo "action=$ACTION" >> "$GITHUB_OUTPUT"
+          echo "upstream $TAG -> $ACTION"
+      - name: Build
+        if: steps.t.outputs.action != 'skip'
+        id: b
+        run: |
+          OUT=$(bash scripts/build.sh "${{ steps.t.outputs.tag }}" "$RUNNER_TEMP/work" "${{ github.event.inputs.patch || '0' }}" | tail -1)
+          echo "vsix=$OUT" >> "$GITHUB_OUTPUT"
+      - name: End-to-end in VSCodium
+        if: steps.t.outputs.action != 'skip'
+        run: |
+          url=$(gh api repos/VSCodium/vscodium/releases/latest --jq '.assets[] | select(.name|test("^VSCodium-linux-x64-.*\\.tar\\.gz$")) | .browser_download_url' | head -1)
+          mkdir -p "$RUNNER_TEMP/codium" && curl -sL "$url" | tar xz -C "$RUNNER_TEMP/codium"
+          cd e2e && npm install --no-audit --no-fund && cd ..
+          xvfb-run -a node e2e/run.js "${{ steps.b.outputs.vsix }}" "$RUNNER_TEMP/codium"
+      - name: Release and publish
+        if: steps.t.outputs.action == 'publish'
+        run: |
+          VSIX="${{ steps.b.outputs.vsix }}"
+          VER=$(unzip -p "$VSIX" extension/package.json | jq -r .version)
+          gh release view "v$VER" >/dev/null 2>&1 || gh release create "v$VER" "$VSIX" \
+            --title "v$VER (upstream ${{ steps.t.outputs.tag }})" \
+            --notes "Unchanged build of hediet/vscode-drawio ${{ steps.t.outputs.tag }} (GPL-3.0). Source: https://github.com/hediet/vscode-drawio/tree/${{ steps.t.outputs.tag }} plus scripts/ in this repo."
+          if [ -z "$OVSX_PAT" ]; then echo "OVSX_PAT missing: not publishing"; exit 0; fi
+          code=$(curl -s -o /dev/null -w '%{http_code}' "https://open-vsx.org/api/arvtekearn/drawio-openvsx-build/$VER")
+          if [ "$code" = "200" ]; then echo "$VER already on Open VSX"; exit 0; fi
+          npx --yes ovsx publish "$VSIX" -p "$OVSX_PAT"

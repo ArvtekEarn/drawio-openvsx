@@ -1,0 +1,9 @@
+{
+  "name": "drawio-openvsx-e2e",
+  "private": true,
+  "version": "0.0.0",
+  "publisher": "arvtekearn",
+  "engines": { "vscode": "^1.70.0" },
+  "main": "./noop.js",
+  "devDependencies": { "@vscode/test-electron": "^2.4.1" }
+}
