@@ -31,10 +31,13 @@ jobs:
         run: npm test
       - name: Which tag
         id: t
+        env:
+          # A push whose head commit message contains [publish] may publish (the bot token cannot dispatch workflows).
+          PUBLISH_ON_PUSH: ${{ contains(github.event.head_commit.message, '[publish]') && '1' || '0' }}
         run: |
           read TAG VER ACTION < <(node scripts/latest-stable.mjs)
           if [ -n "${{ github.event.inputs.tag }}" ]; then TAG="${{ github.event.inputs.tag }}"; ACTION=publish; fi
-          if [ "${{ github.event_name }}" != "schedule" ] && [ "${{ github.event_name }}" != "workflow_dispatch" ]; then ACTION=build-only; fi
+          if [ "${{ github.event_name }}" != "schedule" ] && [ "${{ github.event_name }}" != "workflow_dispatch" ] && ! { [ "${{ github.event_name }}" = "push" ] && [ "$PUBLISH_ON_PUSH" = "1" ]; }; then ACTION=build-only; fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"; echo "action=$ACTION" >> "$GITHUB_OUTPUT"
           echo "upstream $TAG -> $ACTION"
       - name: Build
