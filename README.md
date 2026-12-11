@@ -28,3 +28,7 @@ xvfb-run -a node e2e/run.js /tmp/work/drawio-openvsx-build-1.24.0.vsix <VSCodium
 ## Licence and credits
 GPL-3.0, same as upstream (LICENSE.md). Draw.io Integration is by Henning Dieterichs and contributors; Draw.io is by
 JGraph Ltd. This build is not affiliated with either.
+
+---
+
+Built with AI coding agents; every release is reviewed and approved by the maintainer.
